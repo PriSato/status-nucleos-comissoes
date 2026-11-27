@@ -24,6 +24,7 @@ build step; é servido como está).
   núcleo/comissão. A **Próxima reunião** é a primeira data do calendário
   posterior à "Última reunião" registrada; se já passou, aparece "(Em atraso)".
   A periodicidade é só informativa (não há cálculo automático de datas).
+  O bloco "Programação anual" mostra os 12 meses do núcleo/comissão escolhido.
 - **Backup** (exportar) e **Importar** em JSON.
 
 ## Papéis de acesso

@@ -144,6 +144,18 @@
   .cal-row .sig{font-weight:700;color:var(--azul)}
   .cal-row .nm{color:var(--texto-2);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cal-vazio{color:var(--texto-2);font-size:13px;text-align:center;padding:18px 0}
+  .ano-top{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .ano-top select{flex:1;min-width:220px;padding:10px 12px;border:1px solid var(--linha);border-radius:9px;background:var(--card);color:var(--texto)}
+  .ano-top strong{min-width:48px;text-align:center;font-size:15px}
+  .ano-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-top:12px}
+  .ano-mes{border:1px solid var(--linha);border-radius:10px;padding:10px 11px;display:flex;flex-direction:column;gap:6px;min-width:0}
+  .ano-mes h4{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--azul)}
+  .ano-mes.vazio h4,.ano-nada{color:var(--texto-2)}
+  .ano-item{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;background:var(--fundo);border-radius:8px;padding:6px 8px;font-size:12.5px}
+  .ano-item .d{font-weight:800}
+  .ano-item .d small{font-weight:600;color:var(--texto-2);text-transform:uppercase;margin-left:4px;font-size:10px}
+  .ano-item.passada .d{color:var(--texto-2)}
+  .ano-info{flex:0 0 100%;font-size:11.5px;font-weight:600;color:var(--texto-2);overflow-wrap:anywhere}
   @media(max-width:560px){.cal-dia{min-height:58px;padding:3px}.cal-chip{font-size:9px;padding:1px 3px}}
 
   /* Lista de núcleos/comissões (uma linha por item) */
@@ -379,6 +391,17 @@
         <h3>🗓️ Reuniões do mês</h3>
         <div class="listmini" id="calLista"></div>
       </div>
+    </div>
+    <div class="panel" style="margin-top:18px">
+      <h3>🗂️ Programação anual</h3>
+      <div class="ano-top">
+        <select id="anoCom" onchange="renderAnual()" aria-label="Núcleo ou comissão da programação anual"></select>
+        <button class="btn ghost sm" onclick="anoMover(-1)" title="Ano anterior">◀</button>
+        <strong id="anoTitulo"></strong>
+        <button class="btn ghost sm" onclick="anoMover(1)" title="Próximo ano">▶</button>
+      </div>
+      <div class="cal-dica" id="anoResumo"></div>
+      <div class="ano-grid" id="anoGrid"></div>
     </div>
   </section>
 </main>
@@ -622,6 +645,35 @@ function renderCalendario(){
       +`<button class="iconbtn del admin-only" title="Remover esta data" onclick="delReuniao('${esc(c.id)}','${data}')">🗑</button>`
       +(info?`<span class="cal-info">${info}</span>`:'')+`</div>`;
   }).join(''):'<div class="cal-vazio">Nenhuma reunião cadastrada neste mês.</div>';
+  renderAnual();
+}
+// Programação anual: os 12 meses de um núcleo/comissão escolhido, independente do mês da grade.
+let anoVista=new Date().getFullYear();
+function anoMover(delta){anoVista+=delta;renderAnual()}
+function renderAnual(){
+  const sel=document.getElementById('anoCom'),atual=sel.value;
+  // instituídos e qualquer outro que já tenha datas cadastradas
+  const opts=dados.filter(c=>c.categoria!=='Não instituída'||(c.reunioes||[]).length).sort((a,b)=>a.sigla.localeCompare(b.sigla,'pt'));
+  sel.innerHTML='<option value="">Selecione um núcleo / comissão…</option>'+opts.map(c=>`<option value="${esc(c.id)}">${esc(c.sigla)} — ${esc(c.nome)}</option>`).join('');
+  if(opts.some(c=>c.id===atual))sel.value=atual;
+  document.getElementById('anoTitulo').textContent=anoVista;
+  const resumo=document.getElementById('anoResumo'),grade=document.getElementById('anoGrid');
+  const c=opts.find(x=>x.id===sel.value);
+  if(!c){resumo.textContent='Escolha um núcleo ou comissão para ver as reuniões do ano.';grade.innerHTML='';return}
+  const doAno=(c.reunioes||[]).filter(d=>d.startsWith(anoVista+'-')).sort(),hojeIso=hoje();
+  const total=doAno.length===0?'Nenhuma reunião cadastrada':doAno.length===1?'1 reunião cadastrada':`${doAno.length} reuniões cadastradas`;
+  resumo.textContent=`${c.sigla}: ${total} em ${anoVista} · Periodicidade: ${c.periodicidade||'—'}`;
+  grade.innerHTML=MESES.map((mes,i)=>{
+    const itens=doAno.filter(d=>d.startsWith(`${anoVista}-${pad2(i+1)}-`));
+    const linhas=itens.map(data=>{
+      const [y,m,d]=data.split('-').map(Number);
+      const prox=proximaReuniao(c)===data,atr=prox&&data<hojeIso,info=infoReuniaoHtml(c,data);
+      return `<div class="ano-item${data<hojeIso?' passada':''}"><span class="d">${pad2(d)}/${pad2(m)}<small>${DIAS_SEM[new Date(y,m-1,d).getDay()]}</small></span>`
+        +(atr?'<span class="badge b-atr">Em atraso</span>':prox?'<span class="badge b-inst">Próxima</span>':'')
+        +(info?`<span class="ano-info">${info}</span>`:'')+`</div>`;
+    }).join('');
+    return `<div class="ano-mes${itens.length?'':' vazio'}"><h4>${mes}</h4>${linhas||'<span class="ano-nada">—</span>'}</div>`;
+  }).join('');
 }
 function addReuniao(){
   if(!isAdmin)return;
