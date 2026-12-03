@@ -25,6 +25,8 @@ build step; é servido como está).
   posterior à "Última reunião" registrada; se já passou, aparece "(Em atraso)".
   A periodicidade é só informativa (não há cálculo automático de datas).
   O bloco "Programação anual" mostra os 12 meses do núcleo/comissão escolhido.
+- **＋ Nova comissão** (editores, em todas as abas): formulário para cadastrar
+  núcleo ou comissão, com sigla, nome, categoria, legislação e membros.
 - **Backup** (exportar) e **Importar** em JSON.
 
 ## Papéis de acesso

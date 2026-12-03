@@ -62,6 +62,7 @@
 
   /* Abas */
   .tabs{display:flex;gap:6px;margin-bottom:20px;flex-wrap:wrap}
+  .btn-novo{margin-left:auto}
   .tab{padding:10px 18px;border-radius:10px;font-size:14px;font-weight:600;color:var(--texto-2);background:var(--card);box-shadow:var(--sombra);transition:.15s}
   .tab.on{background:var(--azul);color:#fff}
 
@@ -311,6 +312,7 @@
     <button class="tab on" data-view="painel" onclick="mostrar('painel')">📊 Painel</button>
     <button class="tab" data-view="lista" onclick="mostrar('lista')">📋 Núcleos e Comissões</button>
     <button class="tab" data-view="calendario" onclick="mostrar('calendario')">📆 Calendário</button>
+    <button class="btn admin-only btn-novo" onclick="abrirNovo()">＋ Nova comissão</button>
   </div>
 
   <!-- PAINEL -->
@@ -358,7 +360,6 @@
         <option value="Pendente">Pendente</option>
         <option value="Atraso">Atraso</option>
       </select>
-      <button class="btn admin-only" onclick="abrirNovo()">＋ Nova comissão</button>
     </div>
     <div class="cards" id="cards"></div>
   </section>
@@ -501,15 +502,16 @@ function migrar(){
   let mudou=false;
   // 1) Renomeações de sigla já aplicadas ao cadastro-base
   const renomear={'NHE':'NVEH'};
-  dados.forEach(c=>{if(renomear[c.sigla]){c.sigla=renomear[c.sigla];mudou=true;}});
+  // (cadastros feitos pelo botão "Nova comissão", marcados com manual, nunca são alterados aqui)
+  dados.forEach(c=>{if(!c.manual&&renomear[c.sigla]){c.sigla=renomear[c.sigla];mudou=true;}});
   // 2) Remove comissões que foram excluídas do cadastro-base
   const removidas=['CBIO','CEUA','SAE','COREME','CPDP','CDME'];
   const antes=dados.length;
-  dados=dados.filter(c=>!removidas.includes(c.sigla));
+  dados=dados.filter(c=>c.manual||!removidas.includes(c.sigla));
   if(dados.length!==antes)mudou=true;
   // 3) Por sigla: preenche nomes de membros (só se ainda vazios) e sincroniza campos de referência
   dados.forEach(c=>{
-    const s=base.find(b=>b.sigla===c.sigla);if(!s)return;
+    const s=base.find(b=>b.sigla===c.sigla);if(!s||c.manual)return;
     if(!(c.membrosNomes||'').trim()&&(s.membrosNomes||'').trim()){c.membrosNomes=s.membrosNomes;mudou=true;}
     if(s.nome&&c.nome!==s.nome){c.nome=s.nome;mudou=true;}
     if((s.legislacao||'')!==(c.legislacao||'')){c.legislacao=s.legislacao;mudou=true;}
@@ -1014,15 +1016,52 @@ function excluir(){
   if(!confirm(`Excluir "${c.sigla} — ${c.nome}"?\nEssa ação não pode ser desfeita.`))return;
   dados=dados.filter(x=>x.id!==editId);salvar();fechar();toast('Comissão excluída');
 }
+// Formulário de cadastro. Sigla, nome e legislação não são editáveis no detalhe,
+// por isso são definidos aqui. Nada é criado antes de tocar em "Cadastrar".
 function abrirNovo(){
   if(!isAdmin)return;
-  // Sigla e nome não são editáveis no detalhe, então são definidos aqui na criação.
-  const sigla=(prompt('Sigla do núcleo/comissão:','')||'').trim();
-  if(sigla===null||sigla==='')return;
-  const nome=(prompt('Nome completo do núcleo/comissão:','')||'').trim();
-  if(nome==='')return;
-  const nova={id:uid(),sigla,nome,categoria:'Instituída',situacao:'Pendente',presidente:'',vice:'',membros:'',quorum:'',convidados:'',periodicidade:'Em branco',ultimaReuniao:'',reunioes:[],ataStatus:'Pendente',legislacao:'',observacao:'',acoes:[]};
-  dados.push(nova);salvar();abrirDetalhe(nova.id);
+  editId=null;
+  document.getElementById('modal').innerHTML=`
+    <div class="mhead">
+      <div class="mt"><h2>Nova comissão / núcleo</h2><div class="msub">Preencha e toque em Cadastrar</div></div>
+      <div class="mhright"><button class="mclose" onclick="fechar()">✕</button></div>
+    </div>
+    <div class="mbody">
+      <div class="fgrid">
+        <div class="fld"><label for="n-sigla">Sigla *</label><input id="n-sigla" maxlength="20" placeholder="Ex.: CBIO"></div>
+        <div class="fld"><label for="n-categoria">Categoria</label><select id="n-categoria" onchange="novoCategoria()"><option>Instituída</option><option>Não instituída</option></select></div>
+        <div class="fld full"><label for="n-nome">Nome completo *</label><input id="n-nome" maxlength="150" placeholder="Ex.: Comissão de Biossegurança"></div>
+        <div class="fld full"><label for="n-legislacao">Legislação base</label><textarea id="n-legislacao"></textarea></div>
+        <div class="fld n-oper"><label for="n-presidente">Presidente</label><input id="n-presidente"></div>
+        <div class="fld n-oper"><label for="n-vice">Vice-presidente</label><input id="n-vice"></div>
+        <div class="fld full n-oper"><label for="n-periodicidade">Periodicidade das reuniões</label><select id="n-periodicidade">${PERIODOS.map(p=>`<option>${p}</option>`).join('')}</select></div>
+        <div class="fld full n-oper"><label for="n-membros">Membros (um nome por linha)</label><textarea id="n-membros" class="membros-textarea"></textarea></div>
+        <div class="fld full"><label for="n-observacao">Observações</label><textarea id="n-observacao"></textarea></div>
+      </div>
+    </div>
+    <div class="mfoot">
+      <button class="btn ghost" onclick="fechar()">Cancelar</button>
+      <button class="btn verde" onclick="cadastrarNovo()">✔ Cadastrar</button>
+    </div>`;
+  document.getElementById('overlay').classList.add('on');
+  document.body.style.overflow='hidden';
+}
+function novoCategoria(){
+  const nao=document.getElementById('n-categoria').value==='Não instituída';
+  document.querySelectorAll('#modal .n-oper').forEach(el=>{el.style.display=nao?'none':''});
+}
+function cadastrarNovo(){
+  if(!isAdmin)return;
+  const v=id=>document.getElementById(id).value.trim();
+  const sigla=v('n-sigla'),nome=v('n-nome'),categoria=v('n-categoria'),inst=categoria==='Instituída';
+  if(!sigla){toast('Informe a sigla');document.getElementById('n-sigla').focus();return}
+  if(!nome){toast('Informe o nome completo');document.getElementById('n-nome').focus();return}
+  if(dados.some(c=>(c.sigla||'').trim().toLowerCase()===sigla.toLowerCase())){toast(`Já existe um cadastro com a sigla ${sigla}`);document.getElementById('n-sigla').focus();return}
+  const nova={id:uid(),manual:true,sigla,nome,categoria,situacao:'Pendente',
+    presidente:inst?v('n-presidente'):'',vice:inst?v('n-vice'):'',membros:'',membrosNomes:inst?v('n-membros'):'',quorum:'',convidados:'',
+    periodicidade:inst?v('n-periodicidade'):'Em branco',ultimaReuniao:'',reunioes:[],ataStatus:'Pendente',
+    legislacao:v('n-legislacao'),observacao:v('n-observacao'),acoes:[]};
+  dados.push(nova);salvar();fechar();abrirDetalhe(nova.id);toast(`${sigla} cadastrado(a) ✔`);
 }
 function fechar(){
   document.getElementById('overlay').classList.remove('on');
@@ -1030,7 +1069,8 @@ function fechar(){
   render();renderPainel();
   if(!document.getElementById('v-calendario').classList.contains('hide'))renderCalendario();
 }
-document.getElementById('overlay').addEventListener('click',e=>{if(e.target.id==='overlay')fechar()});
+// Toque fora fecha o detalhe, mas não o formulário de cadastro (para não perder o que foi digitado).
+document.getElementById('overlay').addEventListener('click',e=>{if(e.target.id==='overlay'&&!document.getElementById('n-sigla'))fechar()});
 document.getElementById('acaoPickOverlay').addEventListener('click',e=>{if(e.target.id==='acaoPickOverlay')fecharPickAcao()});
 
 /* ---------- Backup ---------- */
